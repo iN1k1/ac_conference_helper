@@ -41,6 +41,7 @@ conference_helper/
 │       └── logging_config.py
 ├── scripts/                     # Executable scripts
 │   ├── run.py                  # Main CLI script
+│   ├── login.py                # One-time manual OpenReview login (2FA)
 │   └── run_tests.py            # Test runner
 ├── tests/                       # Test files
 ├── docs/                        # Documentation
@@ -61,13 +62,16 @@ PASSWORD=your-password
 
 # Ollama Configuration (for LLM features)
 OLLAMA_HOST=http://localhost:11434
-OLLAMA_MODEL=qwen3:8b
+OLLAMA_MODEL=qwen3.5:9b
 OLLAMA_TIMEOUT=60
 OLLAMA_MAX_RETRIES=3
 
 # Cache Configuration
 CACHE_DIR=cache
 CACHE_FILE_PREFIX=submissions_
+
+# Optional: browser profile that stores the OpenReview session (default: .chrome_profile)
+# CHROME_PROFILE_DIR=.chrome_profile
 ```
 
 **⚠️ Security Note:** 
@@ -78,29 +82,39 @@ CACHE_FILE_PREFIX=submissions_
 **Configuration Details:**
 - **USERNAME/PASSWORD**: Your OpenReview login credentials
 - **OLLAMA_HOST**: Ollama server URL for local LLM (default: http://localhost:11434)
-- **OLLAMA_MODEL**: LLM model to use for analysis (default: qwen3:8b)
+- **OLLAMA_MODEL**: LLM model to use for analysis (default: qwen3:8b). `qwen3.5:9b` is a good fit for a laptop with 18 GB of RAM. If the model is not installed, it is pulled automatically on first use (several GB; progress is shown in the terminal and in the Streamlit app). You can also pre-pull it with `ollama pull <model>`.
 - **OLLAMA_TIMEOUT**: Request timeout in seconds (default: 60)
 - **OLLAMA_MAX_RETRIES**: Maximum retry attempts (default: 3)
 - **CACHE_DIR**: Directory for cached submission data (default: cache)
 - **CACHE_FILE_PREFIX**: Prefix for cache files (default: submissions_)
+- **CHROME_PROFILE_DIR**: Browser profile directory holding the OpenReview session (default: .chrome_profile)
 
-### Step 2: Fetch Conference Data
+### Step 2: Log in once (two-factor authentication)
+OpenReview asks for a 2FA code, which the headless scraper cannot enter. Log in once manually; the session is stored in a persistent browser profile (`.chrome_profile/`, git-ignored) and reused by later runs:
+
+```bash
+uv run python scripts/login.py cvpr_2027
+```
+
+In the browser window: log in, enter the 2FA code, and tick **"Do not ask for a code on this device for the next 30 days"**. When the Area Chair console shows your papers, press Enter in the terminal. Repeat when the session expires (about every 30 days).
+
+### Step 3: Fetch Conference Data
 ```bash
 # Basic usage
-uv run python scripts/run.py --conf cvpr_2026
+uv run python scripts/run.py --conf cvpr_2027
 
 # Skip reviews for faster loading
-uv run python scripts/run.py --conf cvpr_2026 --skip-reviews
+uv run python scripts/run.py --conf cvpr_2027 --skip-reviews
 
 # Save results to CSV
-uv run python scripts/run.py --conf cvpr_2026 --output results.csv
+uv run python scripts/run.py --conf cvpr_2027 --output results.csv
 
 # Simulate with dummy data (for testing)
 uv run python scripts/run.py --simulate
 ```
 
 #### Available Arguments
-- `--conf {cvpr_2026}` - Conference to fetch data from
+- `--conf {cvpr_2026,cvpr_2027}` - Conference to fetch data from (add new ones in `config/conference_config.py`)
 - `--skip-reviews` - Skip fetching reviews for faster loading
 - `--output FILE` - Save results to CSV file
 - `--format {grid,pipe,simple,github}` - Table display format (default: grid)
@@ -114,7 +128,7 @@ uv run python scripts/run.py --simulate
 
 **Note:** The application runs in headless mode by default (no browser window visible).
 
-### Step 3: Launch Web Interface (Optional)
+### Step 4: Launch Web Interface (Optional)
 
 **Method 1: Direct Streamlit launch**
 ```bash
@@ -127,6 +141,8 @@ uv run python scripts/run.py --chat
 ```
 
 Both methods will launch the same Streamlit web interface at `http://localhost:8501`. The `--chat` flag automatically launches the Streamlit interface from the correct package location.
+
+**Note:** The dashboard loads the most recently written `submissions_*.pkl` from the cache directory, regardless of conference. If you fetch several conferences, re-run the one you want to view last.
 
 ## ✨ Key Features
 
