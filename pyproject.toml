@@ -16,7 +16,8 @@ dependencies = [
     "requests",
     "numpy",
     "ollama>=0.3.0",
-    "watchdog"
+    "watchdog",
+    "plotly>=7.2.0",
 ]
 
 [build-system]

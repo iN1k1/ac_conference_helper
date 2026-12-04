@@ -95,6 +95,11 @@ class OpenReviewClient:
         }
         options.add_experimental_option("prefs", prefs)
 
+        # Persistent profile keeps the OpenReview 2FA "remember device" cookie
+        options.add_argument(
+            f"--user-data-dir={os.path.abspath(os.getenv('CHROME_PROFILE_DIR', '.chrome_profile'))}"
+        )
+
         return webdriver.Chrome(options=options)
 
     def _login(self) -> None:
@@ -114,11 +119,14 @@ class OpenReviewClient:
             ],
         )
 
-        # Fill login form
-        self.driver.find_element(By.ID, "email-input").send_keys(username)
-        self.driver.find_element(By.ID, "password-input").send_keys(password)
-        self.driver.find_element(By.CLASS_NAME, "btn-login").click()
-        logger.info("Login form submitted")
+        # Persistent profile may already hold a valid session
+        if self.driver.find_elements(By.ID, "email-input"):
+            self.driver.find_element(By.ID, "email-input").send_keys(username)
+            self.driver.find_element(By.ID, "password-input").send_keys(password)
+            self.driver.find_element(By.CLASS_NAME, "btn-login").click()
+            logger.info("Login form submitted")
+        else:
+            logger.info("Existing session found, skipping login form")
 
         # Wait for page to load and get paper URLs
         self.paper_urls = self._load_paper_urls()

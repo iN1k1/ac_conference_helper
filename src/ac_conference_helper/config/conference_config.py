@@ -24,6 +24,11 @@ CONFERENCE_CONFIGS: Dict[str, ConferenceConfig] = {
         area_chair_url="https://openreview.net/group?id=thecvf.com/CVPR/2026/Conference/Area_Chairs",
         display_name="CVPR 2026",
     ),
+    "cvpr_2027": ConferenceConfig(
+        name="cvpr_2027",
+        area_chair_url="https://openreview.net/group?id=thecvf.com/CVPR/2027/Conference/Area_Chairs",
+        display_name="CVPR 2027",
+    ),
 }
 
 

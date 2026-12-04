@@ -393,6 +393,8 @@ def display_results(
         args = parse_display_args()
 
     print(f"\nFound {len(subs)} submissions\n")
+    if not subs:
+        return
 
     # Handle both display module args and run.py args
     csv_only = getattr(args, "csv_only", False)

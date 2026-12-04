@@ -2,7 +2,7 @@
 
 import json
 import os
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Callable
 from dataclasses import dataclass
 import time
 from dotenv import load_dotenv
@@ -34,37 +34,82 @@ class LLMConfig:
 class OllamaClient:
     """Client for interacting with Ollama LLM endpoint using official library."""
 
-    def __init__(self, config: Optional[LLMConfig] = None):
+    def __init__(self, config: Optional[LLMConfig] = None, ensure_model: bool = True):
         """Initialize Ollama client."""
         self.config = config or LLMConfig()
         self.client = Client(host=self.config.host)
 
-        # Ensure model is available
-        self._ensure_model_exists()
+        if ensure_model:
+            self.ensure_model_exists()
 
-    def _ensure_model_exists(self):
-        """Check if model exists and pull if it doesn't."""
+    def ensure_model_exists(
+        self, on_progress: Optional[Callable[[str, Optional[float]], None]] = None
+    ) -> bool:
+        """Check if model exists and pull it if it doesn't.
+
+        Args:
+            on_progress: Optional callback(status, fraction) where fraction is
+                0..1 during a download and None when unknown. Defaults to
+                printing every 10%.
+
+        Returns:
+            True if the model is available afterwards.
+        """
         try:
             models = self.client.list()
-            available_models = [
-                model["model"].split(":")[0] for model in models.get("models", [])
-            ]
-            model_name = self.config.model.split(":")[0]  # Remove tag if present
+            available_models = {
+                model["model"] for model in models.get("models", [])
+            }
+            model_name = self.config.model
+            if ":" not in model_name:
+                model_name += ":latest"
 
-            if model_name not in available_models:
-                print(
-                    f"📥 Model '{self.config.model}' not found. Pulling from Ollama..."
-                )
-                try:
-                    self.client.pull(self.config.model)
-                    print(f"✅ Successfully pulled model '{self.config.model}'")
-                except Exception as e:
-                    print(f"❌ Failed to pull model '{self.config.model}': {e}")
-                    print("💡 Please run: ollama pull", self.config.model)
-                    print("⚠️  Continuing with potentially unavailable model...")
+            if model_name in available_models:
+                return True
+
+            print(
+                f"📥 Model '{self.config.model}' not found. Pulling from Ollama "
+                "(this can take several minutes)..."
+            )
+            if on_progress is None:
+                on_progress = self._print_progress()
+            try:
+                for progress in self.client.pull(self.config.model, stream=True):
+                    status = progress.get("status") or ""
+                    total = progress.get("total")
+                    completed = progress.get("completed")
+                    fraction = (
+                        completed / total if total and completed is not None else None
+                    )
+                    on_progress(status, fraction)
+                print(f"✅ Successfully pulled model '{self.config.model}'")
+                return True
+            except Exception as e:
+                print(f"❌ Failed to pull model '{self.config.model}': {e}")
+                print("💡 Please run: ollama pull", self.config.model)
+                print("⚠️  Continuing with potentially unavailable model...")
+                return False
         except Exception as e:
             print(f"⚠️  Could not check available models: {e}")
             print("⚠️  Continuing without model verification...")
+            return False
+
+    @staticmethod
+    def _print_progress() -> Callable[[str, Optional[float]], None]:
+        state = {"status": None, "pct": -10}
+
+        def report(status: str, fraction: Optional[float]) -> None:
+            if fraction is not None:
+                pct = int(fraction * 100)
+                if pct >= state["pct"] + 10:
+                    print(f"   {status}: {pct}%")
+                    state["pct"] = pct
+            elif status != state["status"]:
+                print(f"   {status}")
+                state["status"] = status
+                state["pct"] = -10
+
+        return report
 
     def test_connection(self) -> bool:
         """Test if Ollama endpoint is accessible."""

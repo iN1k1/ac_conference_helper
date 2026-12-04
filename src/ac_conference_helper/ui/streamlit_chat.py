@@ -93,6 +93,50 @@ def load_submissions():
         return []
 
 
+_MODEL_CHECK = {"done": False, "ok": False}
+
+
+def ensure_llm_model_ready():
+    """Pull the configured Ollama model once per server, showing progress in the UI."""
+    import os
+    import time
+    from ac_conference_helper.core.llm_integration import LLMConfig, OllamaClient
+
+    config = LLMConfig(
+        host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
+        model=os.getenv("OLLAMA_MODEL", "qwen3:8b"),
+    )
+
+    if not _MODEL_CHECK["done"]:
+        client = OllamaClient(config, ensure_model=False)
+        info = st.empty()
+        bar = st.empty()
+        last = {"t": 0.0, "pct": -1, "status": None}
+
+        def on_progress(status: str, fraction):
+            now = time.monotonic()
+            pct = int(fraction * 100) if fraction is not None else -1
+            changed = status != last["status"] or pct != last["pct"]
+            # Ollama emits thousands of events per second; throttle UI updates
+            if not changed or (now - last["t"] < 0.5 and status == last["status"]):
+                return
+            last.update(t=now, pct=pct, status=status)
+            info.info(f"📥 Pulling LLM model `{config.model}` - {status}")
+            if fraction is not None:
+                bar.progress(min(max(fraction, 0.0), 1.0), text=f"{pct}%")
+
+        _MODEL_CHECK["ok"] = client.ensure_model_exists(on_progress=on_progress)
+        _MODEL_CHECK["done"] = True
+        info.empty()
+        bar.empty()
+
+    if not _MODEL_CHECK["ok"]:
+        st.warning(
+            f"Could not verify or pull model `{config.model}`. "
+            f"Run `ollama pull {config.model}` in a terminal and restart."
+        )
+
+
 @st.cache_resource
 def get_analyzer():
     """Get cached analyzer instance."""
@@ -105,6 +149,8 @@ def main():
     st.markdown(
         "Interactive analysis system for conference submissions with LLM-powered insights"
     )
+
+    ensure_llm_model_ready()
 
     # Initialize session state
     if "submissions" not in st.session_state:
